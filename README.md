@@ -5,10 +5,13 @@ notes relevant to your question and has Claude answer *from them*, with inline c
 and refuses to answer when the notes don't cover it, rather than inventing something.
 
 Your notes are embedded **locally** — the full text never leaves your machine. Only the
-handful of chunks retrieved for a given question are sent to the Claude API as context.
+handful of chunks retrieved for a given question are sent to the model as context.
+
+Works with **Claude, GPT or Gemini** — pick one in `.env.local`. Because embedding and
+retrieval both run locally, swapping provider doesn't touch the index.
 
 Built from scratch, by hand. No RAG framework — just `pathlib`, `re`, Chroma, and the
-Anthropic SDK.
+providers' own SDKs.
 
 ## How it works
 
@@ -44,7 +47,7 @@ universal distance cutoff that separates good hits from bad — an on-topic hit 
 around 1.26 and a totally unrelated one around 1.54, which isn't a gap you can reliably
 draw a line through. Retrieval stops here; it just returns the hits.
 
-**Ground** — By adding hard rules in the system prompt for the Anthropic call, we force it
+**Ground** — By adding hard rules in the system prompt for the model call, we force it
 to answer only on the information in the retrieved chunks, cite them inline as `[1]`,
 `[2]`, and say so plainly when the notes don't cover the question. No external context.
 This is what does the refusing — not a distance threshold.
@@ -67,11 +70,18 @@ cp .env.example .env.local
 
 | variable | required | what it's for |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | yes | your key from [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `CHOSEN_LLM` | yes | which model answers: `anthropic`, `openai` or `gemini` |
+| `ANTHROPIC_API_KEY` | if chosen | key from [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `OPENAI_API_KEY` | if chosen | key from [platform.openai.com](https://platform.openai.com/api-keys) |
+| `GEMINI_API_KEY` | if chosen | key from [aistudio.google.com](https://aistudio.google.com/apikey) |
 | `VAULT_PATH` | yes | absolute path to your Obsidian vault, or a copy of it |
 | `DB_PATH` | yes | where the Chroma vector store is written — `.frag-db` is the shipped default and is gitignored |
 
-`.env.local` is gitignored, so your key and the location of your notes never leave your
+You only need a key for the provider you actually pick. Retrieval is identical either way —
+the provider choice only affects which model writes the final answer, so you can switch
+between them without re-indexing.
+
+`.env.local` is gitignored, so your keys and the location of your notes never leave your
 machine.
 
 Point `VAULT_PATH` at your real vault if you're happy to — the tool only ever **reads**,
