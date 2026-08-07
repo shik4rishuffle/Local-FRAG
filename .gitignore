@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets and local config
+.env
+.env.local
+
+# Chroma vector store (built locally, never committed)
+.frag-db/
+
+# Any vault copy kept inside the repo (your notes never travel with it)
+vault/

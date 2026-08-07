@@ -1,0 +1,132 @@
+# Local-FRAG — chat with your Obsidian vault
+
+A command-line RAG tool that answers questions about your own notes. It retrieves the
+notes relevant to your question and has Claude answer *from them*, with inline citations —
+and refuses to answer when the notes don't cover it, rather than inventing something.
+
+Your notes are embedded **locally** — the full text never leaves your machine. Only the
+handful of chunks retrieved for a given question are sent to the Claude API as context.
+
+Built from scratch, by hand. No RAG framework — just `pathlib`, `re`, Chroma, and the
+Anthropic SDK.
+
+## How it works
+
+Four moving parts, in order:
+
+**Chunk** — This breaks documents into smaller pieces. An LLM can't usefully process a
+huge document in one go, so you split it into manageable segments. Also, one vector for a
+whole note is a blurry average of everything in it, so the one relevant paragraph can
+never surface on its own. Small chunk = one topic = retrievable.
+
+In this RAG we chunk by 1000 chars with an overlap of 100.
+
+- **Overlap** - This ensures that text that straddles a cut retains its accuracy. The
+  setup on one side of a cut and the answer on the other will lose the value of that
+  information completely. This takes care of the stragglers.
+
+**Embed** — Convert each chunk into a vector (a long list of numbers) that represents its
+meaning. You use an embedding model - not a chat model, a specialised one.
+
+Embedder used here: Chroma's default, `all-MiniLM-L6-v2`, which runs locally.
+
+The key property: chunks with similar meaning end up with similar vectors. "How to treat a
+cold" and "remedies for the common cold" would be close together in vector space even
+though they use different words.
+
+The vectors live locally in `.frag-db/`.
+
+**Retrieve** — Your question gets embedded by the same model, then Chroma finds the chunks
+whose vectors sit nearest to it and hands them back with their source note and a distance
+value. Lower distance = closer in meaning. Two things worth knowing: it always returns `k`
+chunks (5 by default) whether or not any of them are actually relevant, and there's no
+universal distance cutoff that separates good hits from bad — an on-topic hit might land
+around 1.26 and a totally unrelated one around 1.54, which isn't a gap you can reliably
+draw a line through. Retrieval stops here; it just returns the hits.
+
+**Ground** — By adding hard rules in the system prompt for the Anthropic call, we force it
+to answer only on the information in the retrieved chunks, cite them inline as `[1]`,
+`[2]`, and say so plainly when the notes don't cover the question. No external context.
+This is what does the refusing — not a distance threshold.
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.13+.
+
+```
+git clone https://github.com/shik4rishuffle/Local-FRAG.git
+cd Local-FRAG
+uv sync
+```
+
+Copy `.env.example` to `.env.local` and fill it in:
+
+```
+cp .env.example .env.local
+```
+
+| variable | required | what it's for |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | yes | your key from [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `VAULT_PATH` | yes | absolute path to your Obsidian vault, or a copy of it |
+| `DB_PATH` | yes | where the Chroma vector store is written — `.frag-db` is the shipped default and is gitignored |
+
+`.env.local` is gitignored, so your key and the location of your notes never leave your
+machine.
+
+Point `VAULT_PATH` at your real vault if you're happy to — the tool only ever **reads**,
+it never writes to your notes. If you'd rather be careful while you try it out, copy some
+notes into `./vault/` in the repo (that folder is gitignored too) and point `VAULT_PATH`
+there.
+
+Hidden folders like `.obsidian/` and `.trash/`, plus any `templates/` folder, are skipped
+automatically.
+
+## Usage
+
+```
+uv run frag.py index
+```
+Walks the vault, chunks every note, embeds the chunks and writes them to the local Chroma
+store. Run it again whenever your notes change — it upserts, so re-running refreshes
+rather than duplicating.
+
+```
+uv run frag.py ask "what do I know about docker containers"
+```
+One question, one cited answer. The `ask` verb is optional — a bare
+`uv run frag.py "your question"` works too.
+
+```
+uv run frag.py chat
+```
+A prompt loop for asking several questions in a row. `exit`, `quit`, an empty line, Ctrl-C
+or Ctrl-D all leave.
+
+### `--dev`
+
+Both `ask` and `chat` take a `--dev` flag, which prints the chunks that were actually
+retrieved — with their distances and the full path to the source note — so you can check
+what each `[n]` marker points at and whether the answer was grounded in the right thing:
+
+```
+uv run frag.py ask "what do I know about docker containers" --dev
+
+retrieved 5 chunks (lower distance = closer in meaning)
+  [1] 1.263  /Users/you/vault/dev/docker-compose-project-names.md
+  [2] 1.291  /Users/you/vault/dev/traefik-labels.md
+  ...
+```
+
+This is the main debugging tool for bad answers. A wrong answer is nearly always a
+retrieval problem, not a prompt problem — `--dev` tells you which.
+
+## Roadmap
+
+See [todos-and-improvements.md](todos-and-improvements.md) — header-aware chunking,
+prepending note/heading context before embedding, incremental re-indexing, and notes on
+making `[[wikilinks]]` matter for retrieval.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

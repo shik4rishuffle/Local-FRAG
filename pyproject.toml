@@ -1,0 +1,11 @@
+[project]
+name = "local-frag"
+version = "1.0.0"
+description = "Command-line RAG over a local Obsidian vault - retrieves your own notes and answers from them, with citations."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=0.116.0",
+    "chromadb>=1.5.9",
+    "python-dotenv>=1.2.2",
+]
