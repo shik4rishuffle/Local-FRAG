@@ -5,10 +5,10 @@ import sys
 
 from config import CHOSEN_LLM, DB_PATH, VAULT_PATH
 from providers import provider_names, valid_provider
-from rag import ask
+from rag import ask, search
 from store import build_index
 
-COMMANDS = ["index", "ask", "chat"]
+COMMANDS = ["index", "ask", "chat", "search"]
 
 
 def build_parser():
@@ -26,6 +26,17 @@ def build_parser():
         "--dev",
         action="store_true",
         help="print the retrieved chunks and their distances alongside the answer",
+    )
+
+    search_command = subparsers.add_parser(
+        "search", help="print the retrieved chunks without asking a model"
+    )
+    search_command.add_argument("question")
+    search_command.add_argument(
+        "-k",
+        type=int,
+        default=5,
+        help="how many chunks to retrieve (default 5)",
     )
 
     chat_command = subparsers.add_parser("chat", help="ask questions in a loop")
@@ -47,7 +58,7 @@ if __name__ == "__main__":
     if first is not None and first not in COMMANDS and not first.startswith("-"):
         sys.argv.insert(1, "ask")
 
-    args = parser.parse_args()
+    args = parser.parse_args()      
 
     # Checked once at startup rather than per question - indexing doesn't need a model.
     if args.command in ("ask", "chat") and not valid_provider(CHOSEN_LLM):
@@ -60,6 +71,9 @@ if __name__ == "__main__":
         print("indexing...")
         build_index(VAULT_PATH, DB_PATH)
         print("all done :)")
+
+    elif args.command == "search":
+        print(search(args.question, DB_PATH, k=args.k))
 
     elif args.command == "ask":
         message = ask(args.question, DB_PATH, dev=args.dev, provider=CHOSEN_LLM)

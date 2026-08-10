@@ -108,6 +108,15 @@ One question, one cited answer. The `ask` verb is optional — a bare
 `uv run frag.py "your question"` works too.
 
 ```
+uv run frag.py search "docker containers" -k 5
+```
+Retrieval only — prints the chunks, their distances and the full path to each source
+note, with no model call and no API key needed. This is the entry point for *another*
+agent (see [For coding agents](#for-coding-agents)): when the thing asking is already a
+model, it wants the notes themselves, not a second model's summary of them. `-k` sets
+how many chunks come back (5 by default).
+
+```
 uv run frag.py chat
 ```
 A prompt loop for asking several questions in a row. `exit`, `quit`, an empty line, Ctrl-C
@@ -130,6 +139,32 @@ retrieved 5 chunks (lower distance = closer in meaning)
 
 This is the main debugging tool for bad answers. A wrong answer is nearly always a
 retrieval problem, not a prompt problem — `--dev` tells you which.
+
+## For coding agents
+
+`search` makes the vault readable by an agent that already has a shell — Claude Code, or
+anything else that can run a command. It needs two things: a way to run the tool, and a
+rule for *when* your notes are worth consulting.
+
+**Running it from anywhere** — `--project` points uv at this repo without changing
+directory, and `DB_PATH`/`VAULT_PATH` in `.env.local` are absolute, so cwd is irrelevant:
+
+```
+uv run --project /path/to/Local-FRAG /path/to/Local-FRAG/frag.py search "traefik labels"
+```
+
+**Knowing when to look** — that's the harder half, and it isn't solved in this repo. In
+Claude Code it's a skill: the one-line `description` in its frontmatter is what gets
+matched against the conversation, so it has to describe the *situations* ("the user
+refers to a past decision they documented", "the question is about their own setup") and
+not just the tool. The skill body then covers the things retrieval won't tell you —
+that `k` chunks always come back whether or not any are relevant, that the distances have
+no usable cutoff, and that a truncated chunk means go and read the source note.
+
+A skill costs nothing until it fires, which is why this is a CLI rather than an MCP
+server: an MCP server's tool descriptions sit in every session's context whether you
+touch your notes or not. If you want the vault available somewhere with no shell (Claude
+Desktop, say), wrap `search` in an MCP server instead — the retrieval side doesn't change.
 
 ## Roadmap
 
