@@ -122,6 +122,11 @@ uv run frag.py chat
 A prompt loop for asking several questions in a row. `exit`, `quit`, an empty line, Ctrl-C
 or Ctrl-D all leave.
 
+The prompt is a proper editable line — arrow keys, up-arrow for history, Ctrl-A/Ctrl-E for
+start/end, and alt+arrow to jump a word at a time. If alt+arrow does nothing, that's your
+terminal swallowing it rather than the tool: Terminal.app needs *Use Option as Meta key*
+and iTerm2 needs its Option key set to `Esc+` (or the Natural Text Editing preset).
+
 ### `--dev`
 
 Both `ask` and `chat` take a `--dev` flag, which prints the chunks that were actually

@@ -3,12 +3,58 @@
 import argparse
 import sys
 
+try:
+    # Importing it is the whole point - it's what makes input() editable.
+    import readline
+except ImportError:
+    readline = None
+
 from config import CHOSEN_LLM, DB_PATH, VAULT_PATH
 from providers import provider_names, valid_provider
 from rag import ask, search
 from store import build_index
 
 COMMANDS = ["index", "ask", "chat", "search"]
+
+
+def enable_line_editing():
+    """Bind alt/ctrl + arrow to word jumps at the chat prompt.
+
+    Plain input() has no line editing at all - left-arrow prints an escape code
+    instead of moving the cursor. Importing readline fixes that on its own, and
+    brings history (up-arrow) with it.
+
+    Word jumps still need binding, because terminals disagree about what alt+arrow
+    sends: some emit `esc b`/`esc f` (already bound), others one of the `esc [1;3D`
+    family, which isn't. Binding the lot is harmless - an unused sequence just sits
+    there. macOS Python links against libedit rather than GNU readline, and the two
+    want different syntax for the same binding.
+    """
+    if readline is None:
+        return
+
+    libedit = "libedit" in (readline.__doc__ or "")
+
+    backward, forward = (
+        ("ed-prev-word", "em-next-word")
+        if libedit
+        else ("backward-word", "forward-word")
+    )
+
+    sequences = {
+        r"\e[1;3D": backward,  # alt+left
+        r"\e[1;3C": forward,  # alt+right
+        r"\e[1;5D": backward,  # ctrl+left
+        r"\e[1;5C": forward,  # ctrl+right
+        r"\e\e[D": backward,  # alt+left, as esc-prefixed arrow
+        r"\e\e[C": forward,
+    }
+
+    for sequence, action in sequences.items():
+        if libedit:
+            readline.parse_and_bind(f'bind "{sequence}" {action}')
+        else:
+            readline.parse_and_bind(f'"{sequence}": {action}')
 
 
 def build_parser():
@@ -58,7 +104,7 @@ if __name__ == "__main__":
     if first is not None and first not in COMMANDS and not first.startswith("-"):
         sys.argv.insert(1, "ask")
 
-    args = parser.parse_args()      
+    args = parser.parse_args()
 
     # Checked once at startup rather than per question - indexing doesn't need a model.
     if args.command in ("ask", "chat") and not valid_provider(CHOSEN_LLM):
@@ -80,6 +126,7 @@ if __name__ == "__main__":
         print(message)
 
     elif args.command == "chat":
+        enable_line_editing()
         while True:
             try:
                 cat = input("> ")
