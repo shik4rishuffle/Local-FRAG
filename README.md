@@ -75,7 +75,14 @@ cp .env.example .env.local
 | `OPENAI_API_KEY` | if chosen | key from [platform.openai.com](https://platform.openai.com/api-keys) |
 | `GEMINI_API_KEY` | if chosen | key from [aistudio.google.com](https://aistudio.google.com/apikey) |
 | `VAULT_PATH` | yes | absolute path to your Obsidian vault, or a copy of it |
-| `DB_PATH` | yes | where the Chroma vector store is written — `.frag-db` is the shipped default and is gitignored |
+| `DB_PATH` | yes | where the Chroma vector store is written — use an **absolute** path (see below). `.frag-db` in the repo root is gitignored |
+
+> **Make `DB_PATH` absolute.** It's passed straight to Chroma, so a relative value like
+> `.frag-db` resolves against whatever directory you happen to be in. Index from the repo
+> and then query from somewhere else and you'll get `no chunks indexed - run "frag.py index"
+> first` — the index is fine, you're just pointing at a directory that has no store in it.
+> An absolute path (`/Users/you/Local-FRAG/.frag-db`) makes the tool work from anywhere,
+> which is what the [agent usage](#for-coding-agents) below assumes.
 
 You only need a key for the provider you actually pick. Retrieval is identical either way —
 the provider choice only affects which model writes the final answer, so you can switch
@@ -117,6 +124,22 @@ model, it wants the notes themselves, not a second model's summary of them. `-k`
 how many chunks come back (5 by default).
 
 ```
+uv run frag.py watch
+```
+Stays running and re-indexes notes as they change, so you never have to remember to
+re-run `index`. It's also the fastest way to index: the embedding model is loaded once
+at startup rather than per run, so a saved note is indexed in milliseconds.
+
+On startup it stats every note and compares against the mtimes from its last run,
+re-indexing only what drifted while it wasn't running — so restarts are cheap and a
+stretch of downtime isn't a hole in the index. Deletes and renames are handled too,
+which a plain re-scan can't do: a note that no longer exists looks identical to one
+that was never indexed, so its stale chunks would otherwise sit there forever.
+
+Filesystem events arrive in bursts — a single editor save emits several — so each path
+is debounced for two seconds and coalesced, then indexed by a single worker.
+
+```
 uv run frag.py chat
 ```
 A prompt loop for asking several questions in a row. `exit`, `quit`, an empty line, Ctrl-C
@@ -140,6 +163,22 @@ retrieved 5 chunks (lower distance = closer in meaning)
 This is the main debugging tool for bad answers. A wrong answer is nearly always a
 retrieval problem, not a prompt problem — `--dev` tells you which.
 
+### Running `watch` in the background (macOS)
+
+A `launchd` agent keeps it alive across crashes, logout and reboot. Point
+`ProgramArguments` at `uv`, pass `run --project /path/to/Local-FRAG
+/path/to/Local-FRAG/frag.py watch`, and set `RunAtLoad` and `KeepAlive` to true. Give it
+a `ThrottleInterval` — without one, a watcher that dies at startup respawns in a tight
+loop. Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`.
+
+> **Vaults in iCloud, Google Drive or Dropbox need Full Disk Access.** Anything under
+> `~/Library/CloudStorage` is TCC-protected. A terminal has usually been granted access
+> already, so `watch` runs fine by hand — but a `launchd` agent inherits nothing and
+> cannot put up a prompt, so it is simply refused. Grant Full Disk Access to the binary
+> named in `ProgramArguments` (System Settings → Privacy & Security → Full Disk Access),
+> then restart the agent. `watch` checks for this at startup and exits with a message
+> rather than sitting there doing nothing.
+
 ## For coding agents
 
 `search` makes the vault readable by an agent that already has a shell — Claude Code, or
@@ -147,7 +186,8 @@ anything else that can run a command. It needs two things: a way to run the tool
 rule for *when* your notes are worth consulting.
 
 **Running it from anywhere** — `--project` points uv at this repo without changing
-directory, and `DB_PATH`/`VAULT_PATH` in `.env.local` are absolute, so cwd is irrelevant:
+directory. Set `DB_PATH` and `VAULT_PATH` in `.env.local` to absolute paths and cwd stops
+mattering — a relative `DB_PATH` is the usual reason this works in the repo and nowhere else:
 
 ```
 uv run --project /path/to/Local-FRAG /path/to/Local-FRAG/frag.py search "traefik labels"

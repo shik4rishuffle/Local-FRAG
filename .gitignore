@@ -16,5 +16,8 @@ wheels/
 # Chroma vector store (built locally, never committed)
 .frag-db/
 
+# `watch` mtime bookkeeping - local, and it lists every path in your vault
+*-watch-state.json
+
 # Any vault copy kept inside the repo (your notes never travel with it)
 vault/

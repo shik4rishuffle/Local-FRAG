@@ -6,9 +6,10 @@ import sys
 from config import CHOSEN_LLM, DB_PATH, VAULT_PATH
 from providers import provider_names, valid_provider
 from rag import ask, search
-from store import build_index
+from store import build_index, index_paths
+from watch import watch
 
-COMMANDS = ["index", "ask", "chat", "search"]
+COMMANDS = ["index", "ask", "chat", "search", "watch"]
 
 
 def build_parser():
@@ -18,7 +19,14 @@ def build_parser():
 
     subparsers = parser.add_subparsers(dest="command")
 
-    subparsers.add_parser("index", help="build or refresh the vector store")
+    index_command = subparsers.add_parser(
+        "index", help="build or refresh the vector store"
+    )
+    index_command.add_argument(
+        "paths",
+        nargs="*",
+        help="notes to re-index; omit to walk the whole vault",
+    )
 
     ask_command = subparsers.add_parser("ask", help="ask a single question")
     ask_command.add_argument("question")
@@ -37,6 +45,10 @@ def build_parser():
         type=int,
         default=5,
         help="how many chunks to retrieve (default 5)",
+    )
+
+    subparsers.add_parser(
+        "watch", help="stay running and re-index notes as they change"
     )
 
     chat_command = subparsers.add_parser("chat", help="ask questions in a loop")
@@ -68,9 +80,15 @@ if __name__ == "__main__":
         )
 
     if args.command == "index":
-        print("indexing...")
-        build_index(VAULT_PATH, DB_PATH)
-        print("all done :)")
+        if args.paths:
+            index_paths(args.paths, VAULT_PATH, DB_PATH)
+        else:
+            print("indexing...")
+            build_index(VAULT_PATH, DB_PATH)
+            print("all done :)")
+
+    elif args.command == "watch":
+        watch(VAULT_PATH, DB_PATH)
 
     elif args.command == "search":
         print(search(args.question, DB_PATH, k=args.k))
